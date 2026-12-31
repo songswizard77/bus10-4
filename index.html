@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>10-4 현금요금</title>
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="10-4요금">
+<style>
+  body{font-family:sans-serif;margin:0;padding:14px;background:#f4f6f8;color:#1b2c3d}
+  h1{font-size:19px;margin:0 0 10px}
+  .card{background:#fff;border-radius:10px;padding:12px;margin-bottom:12px;box-shadow:0 1px 3px #0002}
+  label{font-weight:bold;font-size:15px}
+  input[type=text]{width:100%;box-sizing:border-box;font-size:18px;padding:10px;margin-top:6px;border:2px solid #f0c93c;border-radius:8px;background:#fff9dc}
+  .sug{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .sug button{font-size:16px;padding:9px 12px;border:1px solid #2a64c4;background:#eef4ff;color:#1d4fa0;border-radius:18px}
+  .ok{margin-top:8px;font-size:16px;color:#1c6b2f;font-weight:bold}
+  .warn{margin-top:8px;font-size:14px;color:#a33}
+  .row{display:flex;align-items:center;justify-content:space-between;margin:6px 0;font-size:17px}
+  .cnt button{width:38px;height:38px;font-size:22px;border-radius:8px;border:1px solid #888;background:#fff}
+  .cnt span{display:inline-block;width:34px;text-align:center;font-size:20px}
+  .res td{padding:5px 2px;font-size:17px}
+  .res td:last-child{text-align:right}
+  .total{font-size:24px;font-weight:bold;color:#0b4f9c}
+  .note{font-size:12px;color:#8a3b2b;line-height:1.5}
+</style>
+</head>
+<body>
+<h1>10-4번 현금요금 계산기 <small>V0.3</small></h1>
+
+<div class="card">
+  <label for="q1">승차 정류장 (일부 글자만)</label>
+  <input type="text" id="q1" placeholder="예: 용인" autocomplete="off">
+  <div class="sug" id="s1"></div><div id="m1"></div>
+</div>
+
+<div class="card">
+  <label for="q2">하차 정류장 (일부 글자만)</label>
+  <input type="text" id="q2" placeholder="예: 백암" autocomplete="off">
+  <div class="sug" id="s2"></div><div id="m2"></div>
+</div>
+
+<div class="card">
+  <div class="row"><span>일반</span><span class="cnt"><button onclick="chg(0,-1)">-</button><span id="c0">1</span><button onclick="chg(0,1)">+</button></span></div>
+  <div class="row"><span>청소년</span><span class="cnt"><button onclick="chg(1,-1)">-</button><span id="c1">0</span><button onclick="chg(1,1)">+</button></span></div>
+  <div class="row"><span>어린이</span><span class="cnt"><button onclick="chg(2,-1)">-</button><span id="c2">0</span><button onclick="chg(2,1)">+</button></span></div>
+</div>
+
+<div class="card res" id="result">정류장을 선택하면 요금이 표시됩니다.</div>
+
+<div class="note">
+  V0.3 검토용: 기존 46개 정류장은 2019.09.28 상행 거리, 추가 정류장은 네이버 구간거리 비율로 배치. 하행은 상행 대칭 거리 적용.<br>
+  추가요금(5km당): 일반 100원 · 청소년 80원 · 어린이 50원. 승차·하차는 같은 방향(1~57 상산행, 58~114 용인행)으로 고르세요.
+</div>
+
+<script>
+// ===== 설정: 요금 기준은 여기만 수정하세요 =====
+var BASE = [1700, 1200, 900];   // 일반, 청소년, 어린이 기본요금
+var STEP = [100, 80, 50];       // 5km 단계별 추가요금 (일반, 청소년, 어린이)
+var NAMES = ['일반', '청소년', '어린이'];
+// [번호, 정류장, 누적거리(km x 100)]
+var STOPS = [
+    [1, "용인공영버스터미널.용인드마크데시앙앞", 0],
+    [2, "포브스병원", 56],
+    [3, "제일교회", 85],
+    [4, "라이프아파트", 115],
+    [5, "용인예술과학대학교", 157],
+    [6, "기후변화체험교육센터.삼삼부락", 259],
+    [7, "삼삼부락마을회관", 285],
+    [8, "목동야목농원", 335],
+    [9, "운학과학화예비군훈련장", 356],
+    [10, "별학", 437],
+    [11, "백마기도원", 483],
+    [12, "장재미", 513],
+    [13, "운학초등학교", 562],
+    [14, "엘에스시스템", 607],
+    [15, "예직", 728],
+    [16, "해곡동", 828],
+    [17, "별미", 846],
+    [18, "와우정사", 892],
+    [19, "곱등고개", 1028],
+    [20, "용암", 1170],
+    [21, "물구리", 1225],
+    [22, "사암주유소", 1276],
+    [23, "고당리", 1334],
+    [24, "원삼중학교", 1422],
+    [25, "원삼면행정복지센터", 1461],
+    [26, "원삼초등학교", 1500],
+    [27, "(임시)독성2리", 1574],
+    [28, "황토현.두창2리", 1645],
+    [29, "두창7리", 1720],
+    [30, "두창리", 1753],
+    [31, "율곡", 1789],
+    [32, "창동마을", 1839],
+    [33, "용운사입구", 1868],
+    [34, "신대부락", 1906],
+    [35, "근창리", 1964],
+    [36, "백암성당", 1979],
+    [37, "백암초.중.고등학교", 2030],
+    [38, "백암터미널", 2072],
+    [39, "백암면행정복지센터", 2093],
+    [40, "백암시장입구", 2134],
+    [41, "내수곡", 2316],
+    [42, "협진화학", 2344],
+    [43, "영곡", 2383],
+    [44, "장계리", 2418],
+    [45, "가리산", 2451],
+    [46, "강촌", 2529],
+    [47, "곡율.선영주유소", 2578],
+    [48, "장평교", 2615],
+    [49, "장평휴게소", 2633],
+    [50, "장평삼거리", 2708],
+    [51, "장평초등학교", 2737],
+    [52, "장평1리노인정", 2800],
+    [53, "옥천마을", 2870],
+    [54, "하산마을", 2986],
+    [55, "옥산리", 3066],
+    [56, "한택식물원", 3157],
+    [57, "상산", 3264],
+    [58, "옥산리", 3462],
+    [59, "하산마을", 3542],
+    [60, "옥천마을", 3658],
+    [61, "장평리마을쉼터", 3707],
+    [62, "장평1리노인정", 3728],
+    [63, "장평2리.율애마을", 3777],
+    [64, "장평초등학교", 3791],
+    [65, "장평삼거리", 3820],
+    [66, "장평휴게소", 3895],
+    [67, "장평교", 3913],
+    [68, "곡율.선영주유소", 3950],
+    [69, "강촌", 3999],
+    [70, "가리산", 4077],
+    [71, "장계리", 4110],
+    [72, "영곡", 4145],
+    [73, "협진화학", 4184],
+    [74, "내수곡", 4212],
+    [75, "백암시장입구", 4394],
+    [76, "백암면행정복지센터", 4435],
+    [77, "백암터미널", 4456],
+    [78, "백암초.중.고등학교", 4498],
+    [79, "백암성당", 4549],
+    [80, "근창리", 4564],
+    [81, "신대부락", 4622],
+    [82, "용운사입구", 4660],
+    [83, "창동마을", 4689],
+    [84, "율곡", 4739],
+    [85, "두창리", 4775],
+    [86, "두창7리", 4808],
+    [87, "황토현.두창2리", 4883],
+    [88, "(임시)독성2리", 4954],
+    [89, "원삼초등학교", 5028],
+    [90, "원삼면행정복지센터", 5067],
+    [91, "원삼중학교", 5106],
+    [92, "고당리", 5194],
+    [93, "사암주유소", 5252],
+    [94, "물구리", 5303],
+    [95, "용암.농업기술센터", 5358],
+    [96, "곱등고개", 5500],
+    [97, "해곡동", 5628],
+    [98, "별미", 5682],
+    [99, "해곡동", 5700],
+    [100, "예직", 5800],
+    [101, "엘에스시스템", 5921],
+    [102, "운학동", 5966],
+    [103, "장재미", 6015],
+    [104, "백마기도원", 6045],
+    [105, "별학", 6091],
+    [106, "운학과학화예비군훈련장", 6172],
+    [107, "목동야목농원", 6193],
+    [108, "삼삼부락마을회관", 6243],
+    [109, "기후변화체험교육센터.삼삼부락", 6269],
+    [110, "용인예술과학대학교", 6371],
+    [111, "라이프아파트", 6413],
+    [112, "제일교회", 6443],
+    [113, "포브스병원", 6472],
+    [114, "용인터미널", 6528]
+];
+
+// ===== LOGIC START =====
+function matches(q) {
+  q = (q || '').replace(/\s+/g, '').toLowerCase();
+  if (!q) return [];
+  var out = [];
+  for (var i = 0; i < STOPS.length; i++) {
+    if (STOPS[i][1].replace(/\s+/g, '').toLowerCase().indexOf(q) >= 0) out.push(i);
+  }
+  return out;
+}
+function pick(q) {
+  var m = matches(q), key = (q || '').replace(/\s+/g, '');
+  for (var i = 0; i < m.length; i++) if (STOPS[m[i]][1] === key) return {list: m, sel: m[i]};
+  if (m.length === 1) return {list: m, sel: m[0]};
+  return {list: m, sel: null};
+}
+function fare(a, b, counts) {
+  var cents = Math.abs(STOPS[a][2] - STOPS[b][2]);
+  var step = cents <= 1000 ? 0 : Math.ceil((cents - 1000) / 500);
+  var per = [], total = 0;
+  for (var k = 0; k < 3; k++) { per[k] = BASE[k] + step * STEP[k]; total += per[k] * counts[k]; }
+  return {km: cents / 100, step: step, per: per, total: total};
+}
+// ===== LOGIC END =====
+
+var selected = [null, null], counts = [1, 0, 0];
+
+function render(n) {
+  var q = document.getElementById('q' + n).value;
+  var r = pick(q);
+  selected[n - 1] = r.sel;
+  var box = document.getElementById('s' + n), msg = document.getElementById('m' + n);
+  box.innerHTML = '';
+  msg.innerHTML = '';
+  if (r.sel !== null) {
+    msg.innerHTML = '<div class="ok">✔ ' + STOPS[r.sel][0] + ' ' + STOPS[r.sel][1] + '</div>';
+  } else if (q.replace(/\s+/g, '') && r.list.length === 0) {
+    msg.innerHTML = '<div class="warn">일치하는 정류장이 없습니다.</div>';
+  }
+  if (r.sel === null || r.list.length > 1) {
+    r.list.slice(0, 12).forEach(function (idx) {
+      var b = document.createElement('button');
+      b.textContent = STOPS[idx][0] + ' ' + STOPS[idx][1] + (STOPS[idx][0] <= 57 ? ' (상산행)' : ' (용인행)');
+      b.onclick = function () { choose(n, idx); };
+      box.appendChild(b);
+    });
+    if (r.list.length > 12) msg.innerHTML += '<div class="warn">후보가 많습니다. 글자를 더 입력하세요.</div>';
+  }
+  show();
+}
+function choose(n, idx) {
+  document.getElementById('q' + n).value = STOPS[idx][1];
+  selected[n - 1] = idx;
+  var box = document.getElementById('s' + n), msg = document.getElementById('m' + n);
+  box.innerHTML = '';
+  msg.innerHTML = '<div class="ok">✔ ' + STOPS[idx][0] + ' ' + STOPS[idx][1] + (STOPS[idx][0] <= 57 ? ' (상산행)' : ' (용인행)') + '</div>';
+  show();
+}
+function chg(k, d) {
+  counts[k] = Math.max(0, Math.min(99, counts[k] + d));
+  document.getElementById('c' + k).textContent = counts[k];
+  show();
+}
+function won(v) { return v.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '원'; }
+function show() {
+  var el = document.getElementById('result');
+  var a = selected[0], b = selected[1];
+  if (a === null || b === null) { el.textContent = '정류장을 선택하면 요금이 표시됩니다.'; return; }
+  if (a === b) { el.textContent = '승차와 하차 정류장이 같습니다.'; return; }
+  var f = fare(a, b, counts);
+  var h = '<div>' + STOPS[a][1] + ' → ' + STOPS[b][1] + '</div>';
+  h += '<div>거리 ' + f.km.toFixed(2) + 'km · 추가요금 ' + f.step + '단계</div><table style="width:100%">';
+  for (var k = 0; k < 3; k++) h += '<tr><td>' + NAMES[k] + ' 1인</td><td>' + won(f.per[k]) + '</td></tr>';
+  h += '</table><div class="total">합계 ' + won(f.total) + '</div>';
+  el.innerHTML = h;
+}
+document.getElementById('q1').addEventListener('input', function () { render(1); });
+document.getElementById('q2').addEventListener('input', function () { render(2); });
+render(1); render(2);
+</script>
+</body>
+</html>
