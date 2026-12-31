@@ -29,20 +29,42 @@
   .res td:last-child{text-align:right}
   .total{font-size:24px;font-weight:bold;color:#0b4f9c}
   .note{font-size:12px;color:#8a3b2b;line-height:1.5}
+  .dirs{display:flex;gap:8px;margin:2px 0 4px}
+  .dirs button{flex:1;font-size:16px;padding:11px 6px;border:2px solid #2a64c4;background:#fff;color:#1d4fa0;border-radius:10px}
+  .dirs button.on{background:#2a64c4;color:#fff;font-weight:bold}
+  .dirs button small{display:block;font-size:12px;font-weight:normal;opacity:.85}
+  .qrow{display:flex;gap:8px;align-items:center;margin-top:6px}
+  .qrow input{margin-top:0;flex:1;min-width:0;width:auto}
+  .clr{flex:0 0 auto;width:44px;height:44px;font-size:20px;border:2px solid #c9ccd1;background:#fff;color:#666;border-radius:8px}
 </style>
 </head>
 <body>
-<h1>10-4번 현금요금 계산기 <small>V0.3</small></h1>
+<h1>10-4번 현금요금 계산기 <small>V0.5</small></h1>
 
 <div class="card">
-  <label for="q1">승차 정류장 (일부 글자만)</label>
-  <input type="text" id="q1" placeholder="예: 용인" autocomplete="off">
+  <label>방향 (승차·하차 모두 적용)</label>
+  <div class="dirs">
+    <button id="d0" class="on" onclick="setDir(0)">상산행<small>용인 → 상산</small></button>
+    <button id="d1" onclick="setDir(1)">용인행<small>상산 → 용인</small></button>
+    <button id="d2" onclick="setDir(2)">전체<small>회차 구간 포함</small></button>
+  </div>
+</div>
+
+<div class="card">
+  <label for="q1">승차 정류장 (일부 글자 또는 자음)</label>
+  <div class="qrow">
+    <input type="text" id="q1" placeholder="예: 용인 또는 ㅇㅇㅌ" autocomplete="off">
+    <button class="clr" onclick="clearQ(1)" title="지우기">✕</button>
+  </div>
   <div class="sug" id="s1"></div><div id="m1"></div>
 </div>
 
 <div class="card">
-  <label for="q2">하차 정류장 (일부 글자만)</label>
-  <input type="text" id="q2" placeholder="예: 백암" autocomplete="off">
+  <label for="q2">하차 정류장 (일부 글자 또는 자음)</label>
+  <div class="qrow">
+    <input type="text" id="q2" placeholder="예: 백암 또는 ㅂㅇ" autocomplete="off">
+    <button class="clr" onclick="clearQ(2)" title="지우기">✕</button>
+  </div>
   <div class="sug" id="s2"></div><div id="m2"></div>
 </div>
 
@@ -55,8 +77,8 @@
 <div class="card res" id="result">정류장을 선택하면 요금이 표시됩니다.</div>
 
 <div class="note">
-  V0.3 검토용: 기존 46개 정류장은 2019.09.28 상행 거리, 추가 정류장은 네이버 구간거리 비율로 배치. 하행은 상행 대칭 거리 적용.<br>
-  추가요금(5km당): 일반 100원 · 청소년 80원 · 어린이 50원. 승차·하차는 같은 방향(1~57 상산행, 58~114 용인행)으로 고르세요.
+  V0.5: 방향에 전체 보기 추가(상산 회차 구간 대응). 자음 검색, 입력칸 지우기(✕) 포함. 거리는 V0.3과 같습니다(기존 46개는 2019.09.28 상행 거리, 추가 정류장은 네이버 구간거리 비율, 하행은 상행 대칭).<br>
+  추가요금(5km당): 일반 100원 · 청소년 80원 · 어린이 50원. 검토용 자료이므로 실제 징수 전 회사 확인이 필요합니다.
 </div>
 
 <script>
@@ -183,12 +205,30 @@ var STOPS = [
 ];
 
 // ===== LOGIC START =====
+var CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+var dir = 0;  // 0 = 상산행(1~57), 1 = 용인행(58~114), 2 = 전체
+function choOf(str) {
+  var out = '';
+  for (var i = 0; i < str.length; i++) {
+    var c = str.charCodeAt(i);
+    if (c >= 0xAC00 && c <= 0xD7A3) out += CHO.charAt(Math.floor((c - 0xAC00) / 588));
+    else out += str.charAt(i);
+  }
+  return out;
+}
+function isJamo(s) { return /[\u3131-\u318E]/.test(s); }
+function inDir(i) {
+  if (dir === 2) return true;
+  return dir === 0 ? STOPS[i][0] <= 57 : STOPS[i][0] > 57;
+}
 function matches(q) {
   q = (q || '').replace(/\s+/g, '').toLowerCase();
   if (!q) return [];
-  var out = [];
+  var jamo = isJamo(q), qCh = jamo ? choOf(q) : '', out = [];
   for (var i = 0; i < STOPS.length; i++) {
-    if (STOPS[i][1].replace(/\s+/g, '').toLowerCase().indexOf(q) >= 0) out.push(i);
+    if (!inDir(i)) continue;
+    var nm = STOPS[i][1].replace(/\s+/g, '').toLowerCase();
+    if (nm.indexOf(q) >= 0 || (jamo && choOf(nm).indexOf(qCh) >= 0)) out.push(i);
   }
   return out;
 }
@@ -224,7 +264,7 @@ function render(n) {
   if (r.sel === null || r.list.length > 1) {
     r.list.slice(0, 12).forEach(function (idx) {
       var b = document.createElement('button');
-      b.textContent = STOPS[idx][0] + ' ' + STOPS[idx][1] + (STOPS[idx][0] <= 57 ? ' (상산행)' : ' (용인행)');
+      b.textContent = STOPS[idx][0] + ' ' + STOPS[idx][1] + (dir === 2 ? (STOPS[idx][0] <= 57 ? ' (상산행)' : ' (용인행)') : '');
       b.onclick = function () { choose(n, idx); };
       box.appendChild(b);
     });
@@ -237,8 +277,24 @@ function choose(n, idx) {
   selected[n - 1] = idx;
   var box = document.getElementById('s' + n), msg = document.getElementById('m' + n);
   box.innerHTML = '';
-  msg.innerHTML = '<div class="ok">✔ ' + STOPS[idx][0] + ' ' + STOPS[idx][1] + (STOPS[idx][0] <= 57 ? ' (상산행)' : ' (용인행)') + '</div>';
+  msg.innerHTML = '<div class="ok">✔ ' + STOPS[idx][0] + ' ' + STOPS[idx][1] + (dir === 2 ? (STOPS[idx][0] <= 57 ? ' (상산행)' : ' (용인행)') : '') + '</div>';
   show();
+}
+function clearQ(n) {
+  document.getElementById('q' + n).value = '';
+  selected[n - 1] = null;
+  document.getElementById('s' + n).innerHTML = '';
+  document.getElementById('m' + n).innerHTML = '';
+  document.getElementById('q' + n).focus();
+  show();
+}
+function setDir(d) {
+  if (dir === d) return;
+  dir = d;
+  document.getElementById('d0').className = d === 0 ? 'on' : '';
+  document.getElementById('d1').className = d === 1 ? 'on' : '';
+  document.getElementById('d2').className = d === 2 ? 'on' : '';
+  clearQ(1); clearQ(2);
 }
 function chg(k, d) {
   counts[k] = Math.max(0, Math.min(99, counts[k] + d));
@@ -255,7 +311,9 @@ function show() {
   var h = '<div>' + STOPS[a][1] + ' → ' + STOPS[b][1] + '</div>';
   h += '<div>거리 ' + f.km.toFixed(2) + 'km · 추가요금 ' + f.step + '단계</div><table style="width:100%">';
   for (var k = 0; k < 3; k++) h += '<tr><td>' + NAMES[k] + ' 1인</td><td>' + won(f.per[k]) + '</td></tr>';
-  h += '</table><div class="total">합계 ' + won(f.total) + '</div>';
+  h += '</table>';
+  if ((STOPS[a][0] < 57 && STOPS[b][0] > 57) || (STOPS[b][0] < 57 && STOPS[a][0] > 57)) h += '<div class="warn">상산 회차 구간을 포함한 거리입니다. 승객이 상산에서 내리지 않고 계속 탑니다.</div>';
+  h += '<div class="total">합계 ' + won(f.total) + '</div>';
   el.innerHTML = h;
 }
 document.getElementById('q1').addEventListener('input', function () { render(1); });
